@@ -1,3 +1,5 @@
+> 🔥 **Hy-MT3 已发布！** 新一代翻译模型更准、更稳、更好用，支持 102 种语言。推荐大家使用最新模型：详见 [Hy-MT3 仓库](https://github.com/Tencent-Hunyuan/Hy-MT3)，可从 [Hugging Face](https://huggingface.co/collections/tencent/hy-mt3) 或 [ModelScope](https://modelscope.cn/collections/Tencent-Hunyuan/Hy-MT3) 下载。
+
 <p align="left">
    <a href="README.md">English</a>&nbsp;｜&nbsp;中文
 </p>

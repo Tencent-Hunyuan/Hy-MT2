@@ -1,3 +1,5 @@
+> 🔥 **Hy-MT3 is now available!** Our latest generation of translation models is more accurate, robust and practical, and supports 102 languages. We recommend using the latest models: see the [Hy-MT3 repository](https://github.com/Tencent-Hunyuan/Hy-MT3), and download them from [Hugging Face](https://huggingface.co/collections/tencent/hy-mt3) or [ModelScope](https://modelscope.cn/collections/Tencent-Hunyuan/Hy-MT3).
+
 <p align="left">
    English&nbsp;｜&nbsp;<a href="README_CN.md">中文</a>
 </p>
