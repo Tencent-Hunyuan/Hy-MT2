@@ -8,7 +8,9 @@ Usage:
        import hy_v3_template
 """
 
-from llamafactory.data.template import register_template
+from dataclasses import dataclass
+
+from llamafactory.data.template import Template, register_template
 from llamafactory.data.formatter import EmptyFormatter, StringFormatter
 
 
@@ -34,14 +36,32 @@ from llamafactory.data.formatter import EmptyFormatter, StringFormatter
 # in the wrong position (before <｜hy_Assistant｜> instead of after).
 # Instead, we hardcode <think></think> in format_assistant to match the
 # exact format defined in chat_template.jinja for is_training=true mode.
+#
+# The reasoning-mode marker comes AFTER the system prompt in
+# chat_template.jinja, so it cannot live in format_prefix (which LLaMA
+# Factory emits before the system turn). HYV3Template appends it to the
+# system content instead, so it is emitted with or without a system prompt.
 # ---------------------------------------------------------------------------
+
+HYV3_REASONING_MARKER = "<｜reasoning_mode｜>reasoning_effort:no_think"
+
+
+@dataclass
+class HYV3Template(Template):
+    """Template that places the reasoning-mode marker after the system prompt."""
+
+    def _encode(self, tokenizer, messages, system, tools):
+        system = (system or self.default_system or "") + HYV3_REASONING_MARKER
+        return super()._encode(tokenizer, messages, system, tools)
+
 
 register_template(
     name="hy_v3",
+    template_class=HYV3Template,
     format_user=StringFormatter(slots=["<｜hy_User｜>{{content}}"]),
     format_assistant=StringFormatter(slots=["<｜hy_Assistant｜><think></think>{{content}}", {"eos_token"}]),
     format_system=StringFormatter(slots=["{{content}}"]),
-    format_prefix=EmptyFormatter(slots=[{"bos_token"}, "<｜reasoning_mode｜>reasoning_effort:no_think"]),
-    stop_words=["<｜hy_eos｜>"],
+    format_prefix=EmptyFormatter(slots=[{"bos_token"}]),
+    stop_words=["<eos:6124c78e>"],
     efficient_eos=True,
 )
