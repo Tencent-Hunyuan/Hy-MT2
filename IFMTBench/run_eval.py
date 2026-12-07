@@ -139,15 +139,11 @@ def main():
     if coverage < 0.5:
         log.warning("Response coverage is below 50%, please check if md5/instruction_lang fields match")
 
-    # If skipping LLM, temporarily modify config
     if args.skip_llm:
-        log.info("Skipping LLM Judge (rule-only mode)")
-        # Remap LLM Judge classes to empty set so no LLM calls are made
-        import config
-        config.CLASS_LLM_JUDGE = set()
+        log.info("Skipping LLM Judge (rule-only mode): dimensions that need it are left unscored")
 
     # Run scoring
-    results = batch_score(test_data, responses_flat, workers=args.workers)
+    results = batch_score(test_data, responses_flat, workers=args.workers, skip_llm=args.skip_llm)
 
     # Output results
     os.makedirs(args.output_dir, exist_ok=True)
