@@ -208,34 +208,116 @@ def _validate_csv_struct(origin_text, output_text):
     return len(errors) == 0, errors
 
 
-def _parse_md_table(text):
-    lines = [l.strip() for l in text.strip().split("\n") if l.strip()]
-    if len(lines) < 2:
-        return None, None, "Insufficient table rows"
+_MD_SEPARATOR_RE = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$")
+_MD_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 
-    def split_row(line):
-        line = line.strip().strip("|")
-        return [c.strip() for c in line.split("|")]
 
-    header = split_row(lines[0])
-    if not re.match(r"^[\|\s\-:]+$", lines[1]):
-        return None, None, "Row 2 is not a valid separator row"
-    return header, [split_row(l) for l in lines[2:]], None
+def _split_md_row(line):
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|") and not line.endswith("\\|"):
+        line = line[:-1]
+    return [c.strip() for c in _MD_CELL_SPLIT_RE.split(line)]
+
+
+def _md_block_type(line):
+    """Classify one non-table Markdown line by its structural marker."""
+    m = re.match(r"^(#{1,6})\s", line)
+    if m:
+        return f"h{len(m.group(1))}"
+    if line.startswith(">"):
+        return "blockquote"
+    if line.startswith("```") or line.startswith("~~~"):
+        return "fence"
+    if re.match(r"^([-*_])(\s*\1){2,}$", line):
+        return "hr"
+    if re.match(r"^[-*+]\s", line):
+        return "ul"
+    if re.match(r"^\d+[.)]\s", line):
+        return "ol"
+    return None
+
+
+_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]*)[^)]*\)")
+_MD_CODE_RE = re.compile(r"`[^`\n]+`")
+_MD_BOLD_RE = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
+_MD_LIST_MARKER_RE = re.compile(r"^\s*[-*+]\s", re.MULTILINE)
+
+
+def _md_inline_skeleton(text):
+    """Count inline Markdown elements; link/image targets must be kept verbatim."""
+    links = sorted(_MD_LINK_RE.findall(text))
+    text = _MD_LINK_RE.sub(" ", text)
+    code = len(_MD_CODE_RE.findall(text))
+    text = _MD_CODE_RE.sub(" ", text)
+    bold = len(_MD_BOLD_RE.findall(text))
+    text = _MD_BOLD_RE.sub(" ", text)
+    # Remaining single asterisks (outside list markers) delimit *italic* spans.
+    italic = _MD_LIST_MARKER_RE.sub(" ", text).count("*") // 2
+    return {"links": links, "inline_code": code, "bold": bold, "italic": italic}
+
+
+def _parse_markdown(text):
+    """
+    Split Markdown text into its structural skeleton.
+
+    Tables may appear anywhere in the text (e.g. between paragraphs), so every
+    header row followed by a separator row starts a table. Other lines are
+    reduced to their block marker (heading level, list, quote, ...); plain
+    paragraph lines are ignored because their wording is what gets translated.
+
+    Returns (tables, blocks) where tables is a list of (header, rows) and
+    blocks is the ordered list of block markers, with "table" for each table.
+    """
+    lines = [l.strip() for l in text.strip().split("\n")]
+    tables, blocks = [], []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if (
+            "|" in line
+            and i + 1 < len(lines)
+            and "|" in lines[i + 1]
+            and _MD_SEPARATOR_RE.match(lines[i + 1])
+        ):
+            header = _split_md_row(line)
+            rows = []
+            i += 2
+            while i < len(lines) and lines[i] and "|" in lines[i]:
+                rows.append(_split_md_row(lines[i]))
+                i += 1
+            tables.append((header, rows))
+            blocks.append("table")
+            continue
+        if line:
+            block = _md_block_type(line)
+            if block:
+                blocks.append(block)
+        i += 1
+    return tables, blocks
 
 
 def _validate_markdown_struct(origin_text, output_text):
     errors = []
-    oh, orows, oerr = _parse_md_table(origin_text)
-    if oerr:
-        errors.append(f"origin: {oerr}")
-    mh, mrows, merr = _parse_md_table(output_text)
-    if merr:
-        errors.append(f"output: {merr}")
-    if oh and mh:
+    otables, oblocks = _parse_markdown(origin_text)
+    mtables, mblocks = _parse_markdown(output_text)
+    if len(otables) != len(mtables):
+        errors.append(f"Table count mismatch: origin={len(otables)}, output={len(mtables)}")
+    for t, ((oh, orows), (mh, mrows)) in enumerate(zip(otables, mtables), start=1):
         if len(oh) != len(mh):
-            errors.append("Header column count mismatch")
-        if orows and mrows and len(orows) != len(mrows):
-            errors.append("Data row count mismatch")
+            errors.append(f"Table {t}: header column count mismatch")
+        if len(orows) != len(mrows):
+            errors.append(f"Table {t}: data row count mismatch")
+        for r, (orow, mrow) in enumerate(zip(orows, mrows), start=1):
+            if len(orow) != len(mrow):
+                errors.append(f"Table {t}: column count mismatch at data row {r}")
+    if oblocks != mblocks:
+        errors.append(f"Block structure mismatch: origin={oblocks}, output={mblocks}")
+    oinline, minline = _md_inline_skeleton(origin_text), _md_inline_skeleton(output_text)
+    for key in oinline:
+        if oinline[key] != minline[key]:
+            errors.append(f"Inline {key} mismatch: origin={oinline[key]}, output={minline[key]}")
     return len(errors) == 0, errors
 
 
